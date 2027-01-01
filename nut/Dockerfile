@@ -5,6 +5,8 @@ FROM ${BUILD_FROM} AS base
 FROM base AS builder
 
 ARG NUT_VERSION=2.8.5
+ARG LIBMODBUS_REF=e70f8c4a2ea91b30eafa0c8c68b99e2a69e5a1e8
+ARG LIBMODBUS_SHA256=ee80295664b96de5f74d18e69536dc81010ec916baa0b0906f92a88aad932821
 
 # Patches applied to the NUT source before building
 COPY patches /patches
@@ -17,7 +19,6 @@ RUN \
         automake=1:1.17-4 \
         build-essential=12.12 \
         libltdl-dev=2.5.4-4 \
-        libmodbus-dev=3.1.11-2 \
         libsnmp-dev=5.9.4+dfsg-2+deb13u1 \
         libssl-dev=3.5.10-1~deb13u1 \
         libusb-1.0-0-dev=2:1.0.28-1 \
@@ -27,6 +28,25 @@ RUN \
         pkg-config=1.8.1-4 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Build NUT's libmodbus fork (rtu_usb branch, pinned commit) with USB support
+# hadolint ignore=DL3003
+RUN \
+    mkdir -p /app /build \
+    && cd /build \
+    && LIBMODBUS_FILENAME="libmodbus-${LIBMODBUS_REF}.tar.gz" \
+    && curl -fsSL -o "${LIBMODBUS_FILENAME}" \
+        "https://github.com/networkupstools/libmodbus/archive/${LIBMODBUS_REF}.tar.gz" \
+    && printf '%s  %s\n' "${LIBMODBUS_SHA256}" "${LIBMODBUS_FILENAME}" > "${LIBMODBUS_FILENAME}.sha256" \
+    && sha256sum --check "${LIBMODBUS_FILENAME}.sha256" \
+    && tar -xzf "${LIBMODBUS_FILENAME}" \
+    && cd "libmodbus-${LIBMODBUS_REF}" \
+    && ./autogen.sh \
+    && ./configure --prefix=/usr --with-libusb --disable-tests \
+    && make -j"$(nproc)" \
+    && make install \
+    && make DESTDIR=/app install \
+    && ldconfig
 
 # hadolint ignore=DL3003
 RUN \
@@ -43,9 +63,9 @@ RUN \
         echo "Applying ${nut_patch}..." \
         && patch -p1 --batch --forward -i "${nut_patch}"; \
     done \
-    && ./configure --prefix=/usr --datadir=/usr/share/nut --sysconfdir=/etc/nut --with-drvpath=/usr/libexec/nut \
+    && PKG_CONFIG_PATH=/usr/lib/pkgconfig ./configure --prefix=/usr --datadir=/usr/share/nut --sysconfdir=/etc/nut --with-drvpath=/usr/libexec/nut \
         --with-usb --with-modbus --with-snmp --with-ssl \
-    && make \
+    && make -j"$(nproc)" \
     && make DESTDIR=/app install
 
 FROM base AS app
@@ -60,13 +80,15 @@ COPY --from=builder /app /
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libltdl7=2.5.4-4 \
-        libmodbus5=3.1.11-2 \
         libsnmp40t64=5.9.4+dfsg-2+deb13u1 \
         libusb-1.0-0=2:1.0.28-1 \
         libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3 \
         usbutils=1:018-2 \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && ldconfig \
+    && APC_MODBUS_VER="$(/usr/libexec/nut/apc_modbus -V 2>&1)" \
+    && case "${APC_MODBUS_VER}" in *"with USB support"*) ;; *) echo "${APC_MODBUS_VER}" >&2; exit 1 ;; esac
 
 # App environment
 
