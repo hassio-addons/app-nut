@@ -25,16 +25,16 @@ nutmode=$(bashio::config 'mode')
 bashio::log.info "Setting mode to ${nutmode}..."
 sed -i "s#%%nutmode%%#${nutmode}#g" /etc/nut/nut.conf
 
-if bashio::config.true 'list_usb_devices' ;then
+if bashio::config.true 'list_usb_devices'; then
     bashio::log.info "Connected USB devices:"
     lsusb
 fi
 
-if bashio::config.equals 'mode' 'netserver' ;then
+if bashio::config.equals 'mode' 'netserver'; then
     bashio::log.info "Generating ${USERS_CONF}..."
 
     # Create Monitor User
-    upsmonpwd=$(shuf -ze -n20  {A..Z} {a..z} {0..9}|tr -d '\0')
+    upsmonpwd=$(shuf -ze -n20 {A..Z} {a..z} {0..9} | tr -d '\0')
     {
         echo
         echo "[upsmonmaster]"
