@@ -65,11 +65,11 @@ outlet.voltage: 247.00
 ups.firmware: 01.01.00
 ups.id: my_device234
 ups.load: 15
-ups.macaddr: 
+ups.macaddr:
 ups.mfr: EATON | Powerware
 ups.model: DBQ10634/5
 ups.realpower.nominal: 500
 ups.serial: ADO6750531
-ups.status: 
+ups.status:
 ups.temperature: 49.00
 device.type: pdu
